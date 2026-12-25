@@ -31,6 +31,11 @@ func newRemote(base, password string) (*remote, error) {
 	return r, r.login()
 }
 
+// loginError es un rechazo del servidor, no un problema de red.
+type loginError string
+
+func (e loginError) Error() string { return "el servidor respondió: " + string(e) }
+
 func (r *remote) login() error {
 	b, _ := json.Marshal(map[string]string{"password": r.password})
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
@@ -43,7 +48,7 @@ func (r *remote) login() error {
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusNoContent {
 		msg, _ := io.ReadAll(io.LimitReader(res.Body, 200))
-		return fmt.Errorf("el servidor respondió: %s", clean(string(msg)))
+		return loginError(clean(string(msg)))
 	}
 	return nil
 }

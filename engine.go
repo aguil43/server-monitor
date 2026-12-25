@@ -36,7 +36,8 @@ type Engine struct {
 	summary  AccessSummary
 	subs     map[chan Event]struct{}
 
-	alerts *alertManager
+	alerts  *alertManager
+	mirrors []*mirror // otros servidores; fijo tras arrancar
 }
 
 func newEngine(cfg Config, alertFile string) *Engine {

@@ -18,6 +18,12 @@ Empieza por el registro del servicio:
 - **Olvidé la contraseña:** no se puede recuperar. Pon otra con `sudo srvmon passwd` y reinicia.
 - **«Demasiados intentos»:** espera un minuto.
 
+## Otro servidor sale «sin conexión»
+
+Desde el servidor del teléfono, prueba `curl -I http://IP_DEL_OTRO:PUERTO`. Si falla, revisa que el
+otro escuche en esa IP (no en `127.0.0.1`) y su firewall. Si cambiaste su contraseña, quítalo y
+añádelo otra vez con `srvmon server`. El motivo aparece en el registro del servicio.
+
 ## No aparecen accesos
 
 - **Ubuntu, sin sudo:** añade tu usuario a `systemd-journal` (`sudo usermod -aG systemd-journal USUARIO`)

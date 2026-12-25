@@ -205,6 +205,17 @@ func (m *alertManager) checkMetrics(s Metrics, services []ServiceStatus) {
 	}
 }
 
+// checkServer alerta si otro servidor vigilado deja de responder.
+func (m *alertManager) checkServer(name string, up bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	hold := time.Minute // un reinicio del servicio no merece alerta
+	if up {
+		hold = 0
+	}
+	m.condition("server:"+name, !up, hold, "critical", "Servidor sin respuesta", name+" no responde")
+}
+
 func (m *alertManager) recentFailures(ip string) int {
 	cut := time.Now().Add(-time.Duration(m.cfg.Alerts.BruteForceWindow) * time.Minute).UnixMilli()
 	f := m.failures[ip]

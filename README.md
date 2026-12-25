@@ -75,6 +75,28 @@ Si no aparece: `sudo srvmon phone` dice qué falta. El estado también sale en l
 - La pantalla muestra usuarios e IP a quien pase por delante, incluso con el teléfono bloqueado.
 - Un teléfono siempre enchufado desgasta su batería: retíralo si notas que se hincha.
 
+## Varios servidores en el mismo teléfono
+
+El servidor con el teléfono puede mostrar también otros, Ubuntu o Windows. En cada uno de los otros:
+
+```sh
+sudo ./srvmon-linux-amd64 install --listen IP_ACCESIBLE:8765
+```
+
+En el servidor del teléfono, con la contraseña web del otro:
+
+```sh
+sudo srvmon server add http://IP_DEL_OTRO:8765 --name nas
+sudo systemctl restart srvmon
+```
+
+La primera página pasa a resumir todos los servidores; toca uno para ver su detalle. Deslizar a
+los lados cambia de página y en vertical, de servidor. Si uno no responde durante un minuto,
+se genera una alerta crítica. Con `server list` y `server remove NOMBRE` se gestionan.
+
+La contraseña del otro servidor se guarda sin cifrar en `config.json`, legible solo para el
+administrador. Usa Tailscale u otra VPN, o HTTPS, si la red entre ellos no es de confianza.
+
 ## Consola
 
 ```sh
@@ -123,6 +145,7 @@ editar: `sudo systemctl restart srvmon` o `Restart-Service srvmon`.
 | `notify.telegram_token`, `telegram_chat_id` | Bot de Telegram |
 | `notify.min_level` | `info`, `warning` o `critical` |
 | `phone.enabled`, `serials`, `adb_path` | Panel en un teléfono por USB |
+| `servers` | Otros servidores (`name`, `url`, `password`); mejor con `srvmon server` |
 
 Cambiar la contraseña: `sudo srvmon passwd` y reinicia el servicio.
 

@@ -37,6 +37,7 @@ Servidor
   install    Instala y arranca el servicio del sistema         --listen IP:PUERTO
              --phone activa el panel en un teléfono Android por USB
   phone      Comprueba la conexión con el teléfono
+  server     Otros servidores que mostrar en el teléfono: list | add URL | remove NOMBRE
   uninstall  Elimina el servicio (conserva configuración e historial)
   version    Muestra la versión
 
@@ -46,10 +47,10 @@ Opciones comunes
 `
 
 type options struct {
-	config, url, listen, user, ip string
-	n                             int
-	follow, json, failed          bool
-	errors, watch, phone          bool
+	config, url, listen, user, ip, name string
+	n                                   int
+	follow, json, failed                bool
+	errors, watch, phone                bool
 }
 
 func main() {
@@ -89,6 +90,15 @@ func main() {
 	}
 	if cmd == "install" {
 		fl.BoolVar(&o.phone, "phone", false, "")
+	}
+	var action, target string
+	if cmd == "server" { // las opciones pueden ir después de los argumentos
+		fl.StringVar(&o.name, "name", "", "")
+		for _, p := range []*string{&action, &target} {
+			if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
+				*p, args = args[0], args[1:]
+			}
+		}
 	}
 	fl.Parse(args)
 	if fl.NArg() > 0 {
@@ -136,6 +146,8 @@ func main() {
 				fmt.Println("Servicio instalado y en marcha.")
 			}
 		}
+	case "server":
+		err = cmdServer(findConfig(o.config), action, target, o.name)
 	case "phone":
 		var cfg Config
 		if cfg, _, err = loadConfig(findConfig(o.config)); err == nil {

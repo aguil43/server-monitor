@@ -243,6 +243,7 @@ func serve(ctx context.Context, cfg Config, alertFile string) error {
 	}
 	e := newEngine(cfg, alertFile)
 	e.run(ctx)
+	watchServers(ctx, e)
 	if cfg.Phone.Enabled {
 		go runPhones(ctx, cfg.Phone, e)
 	}

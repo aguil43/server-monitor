@@ -310,8 +310,8 @@ func TestServePanel(t *testing.T) {
 				b.Write([]byte("srvmon 1\n"))
 				for range 2 {
 					l, _ := r.ReadString('\n')
-					var f panelFrame
-					if json.Unmarshal([]byte(l), &f) != nil || f.Host != "h" {
+					var f panelData
+					if json.Unmarshal([]byte(l), &f) != nil || len(f.Servers) != 1 || f.Servers[0].Host != "h" {
 						t.Errorf("trama: %q", l)
 					}
 					b.Write([]byte("ok\n"))
@@ -321,7 +321,7 @@ func TestServePanel(t *testing.T) {
 				b.Close()
 			}()
 			ready := false
-			greeted, bye, _ := servePanel(context.Background(), a, time.Millisecond, func() panelFrame { return panelFrame{Host: "h"} }, func() { ready = true })
+			greeted, bye, _ := servePanel(context.Background(), a, time.Millisecond, func() panelData { return panelData{Servers: []panelFrame{{Host: "h"}}} }, func() { ready = true })
 			if !greeted || !ready || bye != c.bye {
 				t.Fatal(greeted, ready, bye)
 			}
@@ -331,5 +331,67 @@ func TestServePanel(t *testing.T) {
 	b.Close() // adb acepta aunque la app no escuche
 	if greeted, _, err := servePanel(context.Background(), a, time.Second, nil, nil); greeted || err == nil {
 		t.Fatal("sin saludo no hay sesión")
+	}
+}
+
+func TestMirror(t *testing.T) {
+	t.Parallel()
+	h, _ := hashPassword("correcta-123")
+	cfg := defaultConfig()
+	cfg.PasswordHash = h
+	far := testEngine()
+	far.host.Name = "lejano"
+	old := access(ActLogin, "10.0.0.1")
+	old.Message = "antiguo"
+	far.addLog(old, false)
+	ts := httptest.NewServer(newServer(cfg, far).handler())
+	defer ts.Close()
+
+	near := testEngine()
+	near.host.Name = "local"
+	near.cfg.Servers = []ServerConfig{{"dos", ts.URL, "correcta-123"}}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	watchServers(ctx, near)
+	until := func(what string, ok func() bool) {
+		t.Helper()
+		for end := time.Now().Add(10 * time.Second); !ok(); time.Sleep(10 * time.Millisecond) {
+			if time.Now().After(end) {
+				t.Fatal("no ocurrió: ", what)
+			}
+		}
+	}
+	m := near.mirrors[0]
+	until("conexión", m.isOnline)
+	far.mu.Lock()
+	far.metrics = Metrics{Time: 5, CPU: 42}
+	far.mu.Unlock()
+	s, _ := far.Snapshot()
+	far.publish(Event{Snapshot: &s})
+	far.addLog(access(ActFailure, "6.6.6.6"), true)
+	until("datos en vivo", func() bool {
+		d := near.panelFrames()
+		return len(d.Servers) == 2 && d.Servers[0].Host == "local" && d.Servers[1].Host == "dos" && d.Servers[1].Online &&
+			d.Servers[1].CPU == "42" && len(d.Servers[1].Access) == 2 && d.Servers[1].Access[0].R == "6.6.6.6"
+	})
+	ts.CloseClientConnections()
+	ts.Listener.Close()
+	until("desconexión", func() bool { return !m.isOnline() })
+	if d := near.panelFrames(); d.Servers[1].Online || d.Servers[1].CPU != "42" {
+		t.Fatal("sin conexión debe conservar los últimos datos")
+	}
+}
+
+func TestServerDownAlert(t *testing.T) {
+	m := newAlertManager(defaultConfig(), "", func(Alert) {})
+	m.checkServer("dos", false)
+	if len(m.list()) != 0 {
+		t.Fatal("un corte breve no debe alertar")
+	}
+	m.since["server:dos"] = time.Now().Add(-2 * time.Minute)
+	m.checkServer("dos", false)
+	m.checkServer("dos", true)
+	if l := m.list(); len(l) != 1 || l[0].Level != "critical" || l[0].State != "resolved" {
+		t.Fatalf("%+v", l)
 	}
 }

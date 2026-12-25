@@ -22,7 +22,9 @@ class PanelView extends View {
     private static final int INK = 0xFFF2F4F8, INK2 = 0xFF9AA0AE;
     private static final int CPU = 0xFF2DD4BF, MEM = 0xFFA78BFA, DISK = 0xFF8FA3BF, DOWN = 0xFFF59E0B, UP = 0xFF60A5FA;
     private static final int GOOD = 0xFF4ADE80, WARN = 0xFFFBBF24, BAD = 0xFFF87171;
-    private static final int PAGES = 3;
+    private static final int PAGES = 3; // por servidor
+
+    private static final int MAX_CARDS = 8;
 
     private final TextPaint text = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -32,8 +34,10 @@ class PanelView extends View {
     private final Typeface bold = Typeface.create("sans-serif", Typeface.BOLD);
     private final Typeface light = Typeface.create("sans-serif-light", Typeface.NORMAL);
 
-    private JSONObject f;
+    private JSONArray servers;
+    private JSONObject f; // servidor que se está dibujando
     private boolean online;
+    private final RectF[] cards = new RectF[MAX_CARDS];
     private int page, frames;
     private float u; // unidad: 1/100 del lado corto
     private float downX, downY;
@@ -46,7 +50,9 @@ class PanelView extends View {
     }
 
     void setFrame(JSONObject frame) {
-        f = frame;
+        JSONArray s = frame.optJSONArray("servers");
+        if (s == null || s.length() == 0) return;
+        servers = s;
         online = true;
         frames++;
         invalidate();
@@ -57,9 +63,37 @@ class PanelView extends View {
         invalidate();
     }
 
+    /** Con varios servidores, la página 0 los resume a todos. */
+    private int overview() { return servers != null && servers.length() > 1 ? 1 : 0; }
+
+    private int pageCount() { return servers == null ? 1 : overview() + servers.length() * PAGES; }
+
     void turnPage(int d) {
-        page = (page + d + PAGES) % PAGES;
+        int n = pageCount();
+        page = (page + d + n) % n;
         invalidate();
+    }
+
+    /** Salta al mismo apartado de otro servidor. */
+    private void turnServer(int d) {
+        if (overview() == 0) return;
+        int n = servers.length();
+        if (page == 0) page = d > 0 ? 1 : 1 + (n - 1) * PAGES;
+        else page = 1 + (page - 1 + d * PAGES + n * PAGES) % (n * PAGES);
+        invalidate();
+    }
+
+    private void tap(float x, float y) {
+        if (overview() == 1 && page == 0) {
+            for (int i = 0; i < cards.length; i++) {
+                if (cards[i] != null && cards[i].contains(x, y)) {
+                    page = 1 + i * PAGES;
+                    invalidate();
+                    return;
+                }
+            }
+        }
+        turnPage(1);
     }
 
     @Override public boolean onTouchEvent(MotionEvent e) {
@@ -69,7 +103,8 @@ class PanelView extends View {
         } else if (e.getAction() == MotionEvent.ACTION_UP) {
             float dx = e.getX() - downX, dy = e.getY() - downY;
             if (Math.abs(dx) > 8 * u && Math.abs(dx) > Math.abs(dy)) turnPage(dx < 0 ? 1 : -1);
-            else if (Math.abs(dx) < 4 * u && Math.abs(dy) < 4 * u) turnPage(1);
+            else if (Math.abs(dy) > 8 * u) turnServer(dy < 0 ? 1 : -1);
+            else if (Math.abs(dx) < 4 * u && Math.abs(dy) < 4 * u) tap(e.getX(), e.getY());
         }
         return true;
     }
@@ -77,7 +112,7 @@ class PanelView extends View {
     @Override protected void onDraw(Canvas c) {
         float w = getWidth(), h = getHeight();
         u = Math.min(w, h) / 100f;
-        if (f == null) {
+        if (servers == null) {
             message(c, w, h, "srvmon", "Esperando al servidor por USB…");
             return;
         }
@@ -85,21 +120,99 @@ class PanelView extends View {
         int step = frames / 30;
         c.translate((step % 5 - 2) * u * .3f, (step / 5 % 5 - 2) * u * .3f);
 
-        float m = 2.5f * u, y = header(c, m, w - m);
-        String alert = f.optString("alert");
-        if (alert.length() > 0) y = alert(c, m, y, w - m, alert);
-        float bottom = h - 5.5f * u;
+        if (page >= pageCount()) page = 0; // se quitó un servidor
+        float m = 2.5f * u, bottom = h - 5.5f * u;
         boolean wide = w > h;
-        if (page == 0) system(c, m, y, w - m, bottom, wide);
-        else if (page == 1) resources(c, m, y, w - m, bottom, wide);
-        else security(c, m, y, w - m, bottom, wide);
-        for (int i = 0; i < PAGES; i++) {
+        if (overview() == 1 && page == 0) {
+            all(c, m, w - m, bottom, wide);
+        } else {
+            int p = page - overview();
+            f = servers.optJSONObject(p / PAGES);
+            float y = header(c, m, w - m);
+            String alert = f.optString("alert");
+            if (alert.length() > 0) y = alert(c, m, y, w - m, alert);
+            if (f.optString("uptime").length() == 0) {
+                put(c, "Aún no hay datos de este servidor", m, y + 8 * u, 4.2f, INK2, Typeface.DEFAULT, Paint.Align.LEFT, w - 2 * m);
+            } else if (p % PAGES == 0) system(c, m, y, w - m, bottom, wide);
+            else if (p % PAGES == 1) resources(c, m, y, w - m, bottom, wide);
+            else security(c, m, y, w - m, bottom, wide);
+        }
+        dots(c, w, h);
+    }
+
+    private void dots(Canvas c, float w, float h) {
+        int n = pageCount();
+        float gap = Math.min(4.5f * u, w * .9f / n);
+        float x = w / 2 - (n - 1) * gap / 2;
+        for (int i = 0; i < n; i++, x += gap) {
             fill.setColor(i == page ? INK : 0xFF4B505C);
-            float x = w / 2 + (i - 1) * 4.5f * u, half = i == page ? 1.5f * u : .7f * u;
+            float half = i == page ? 1.5f * u : .7f * u;
             r.set(x - half, h - 3.4f * u, x + half, h - 2f * u);
             c.drawRoundRect(r, u, u, fill);
         }
     }
+
+    /* ---- Resumen de todos los servidores ---- */
+
+    private void all(Canvas c, float x0, float x1, float y1, boolean wide) {
+        int n = Math.min(servers.length(), MAX_CARDS), up = 0;
+        for (int i = 0; i < servers.length(); i++) if (live(servers.optJSONObject(i))) up++;
+        float base = 7f * u;
+        fill.setColor(up == servers.length() ? GOOD : BAD);
+        c.drawCircle(x0 + 1.6f * u, base - 1.6f * u, 1.1f * u, fill);
+        float clock = put(c, servers.optJSONObject(0).optString("clock"), x1, base, 6, INK, light, Paint.Align.RIGHT, 40 * u);
+        String title = online ? up + " de " + servers.length() + " servidores en línea" : "sin conexión";
+        put(c, title, x0 + 4.5f * u, base, 4.5f, online ? INK : BAD, bold, Paint.Align.LEFT, x1 - x0 - clock - 8 * u);
+        float y0 = base + 3.5f * u, g = 2 * u;
+        int cols = wide ? 2 : n > 4 ? 2 : 1, rows = (n + cols - 1) / cols;
+        float cw = (x1 - x0 - g * (cols - 1)) / cols, ch = (y1 - y0 - g * (rows - 1)) / rows;
+        for (int i = 0; i < cards.length; i++) {
+            if (i >= n) {
+                cards[i] = null;
+                continue;
+            }
+            float x = x0 + i % cols * (cw + g), y = y0 + i / cols * (ch + g);
+            cards[i] = new RectF(x, y, x + cw, y + ch);
+            f = servers.optJSONObject(i);
+            serverCard(c, x, y, cw, ch);
+        }
+    }
+
+    private boolean live(JSONObject s) { return online && s.optBoolean("online"); }
+
+    private void serverCard(Canvas c, float x, float y, float w, float h) {
+        boolean on = live(f);
+        card(c, x, y, w, h, "", INK, "");
+        float left = x + 3 * u, inner = w - 6 * u;
+        fill.setColor(on ? GOOD : BAD);
+        c.drawCircle(left + 1.1f * u, y + 5f * u, 1.1f * u, fill);
+        String state = on ? "activo " + f.optString("uptime") : "sin conexión";
+        float s = put(c, state, x + w - 3 * u, y + 6.4f * u, 3.3f, on ? INK2 : BAD, Typeface.DEFAULT, Paint.Align.RIGHT, inner * .5f);
+        put(c, f.optString("host"), left + 4 * u, y + 6.6f * u, 5, INK, bold, Paint.Align.LEFT, inner - s - 6 * u);
+        if (f.optString("uptime").length() == 0) return; // nunca se ha conectado
+
+        String alert = f.optString("alert");
+        float top = y + 9.5f * u, foot = y + h - 3 * u;
+        put(c, f.optString("logins") + " accesos · " + f.optString("failures") + " fallos · 24 h",
+                x + w - 3 * u, foot, 3.3f, INK2, Typeface.DEFAULT, Paint.Align.RIGHT, inner * .55f);
+        put(c, "↓ " + f.optString("rx") + "  ↑ " + f.optString("tx"), left, foot, 3.3f, INK2, Typeface.DEFAULT, Paint.Align.LEFT, inner * .43f);
+        float room = foot - 4 * u - top;
+        if (alert.length() > 0 && room > 9 * u) {
+            boolean crit = "critical".equals(f.optString("alert_level"));
+            put(c, alert, left, foot - 5 * u, 3.5f, crit ? BAD : WARN, bold, Paint.Align.LEFT, inner);
+            room -= 5 * u;
+        }
+        JSONArray d = f.optJSONArray("disks");
+        JSONObject disk = d == null ? null : d.optJSONObject(0); // el más lleno
+        int n = disk == null ? 2 : 3;
+        float step = Math.min(room / n, 17 * u);
+        n = Math.min(n, (int) (room / (6.5f * u)));
+        if (n > 0) bar(c, left, top, inner, "CPU", f.optString("cpu") + "%", num("cpu"), CPU);
+        if (n > 1) bar(c, left, top + step, inner, "Memoria", f.optString("mem_text") + " · " + f.optString("mem") + "%", num("mem"), MEM);
+        if (n > 2) bar(c, left, top + 2 * step, inner, "Disco " + disk.optString("name"), disk.optString("text"), disk.optDouble("pct"), DISK);
+    }
+
+    private double num(String key) { return f.optDouble(key, 0); }
 
     private void message(Canvas c, float w, float h, String title, String sub) {
         put(c, title, w / 2, h / 2 - 2 * u, 9, INK, bold, Paint.Align.CENTER, w);
@@ -108,13 +221,14 @@ class PanelView extends View {
 
     private float header(Canvas c, float x0, float x1) {
         float base = 7f * u;
-        fill.setColor(online ? GOOD : BAD);
+        boolean on = live(f);
+        fill.setColor(on ? GOOD : BAD);
         c.drawCircle(x0 + 1.6f * u, base - 1.6f * u, 1.1f * u, fill);
         float clock = put(c, f.optString("clock"), x1, base, 6, INK, light, Paint.Align.RIGHT, 40 * u);
         float x = x0 + 4.5f * u, room = x1 - clock - 3 * u - x;
         float name = put(c, f.optString("host"), x, base, 5, INK, bold, Paint.Align.LEFT, room);
-        String sub = online ? "activo " + f.optString("uptime") : "sin conexión";
-        put(c, sub, x + name + 2 * u, base, 3.4f, online ? INK2 : BAD, Typeface.DEFAULT, Paint.Align.LEFT, room - name - 2 * u);
+        String sub = on ? "activo " + f.optString("uptime") : "sin conexión";
+        put(c, sub, x + name + 2 * u, base, 3.4f, on ? INK2 : BAD, Typeface.DEFAULT, Paint.Align.LEFT, room - name - 2 * u);
         return base + 3.5f * u;
     }
 

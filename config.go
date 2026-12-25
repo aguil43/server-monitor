@@ -18,17 +18,18 @@ import (
 )
 
 type Config struct {
-	Listen       string       `json:"listen"`
-	PasswordHash string       `json:"password_hash"`
-	TLSCert      string       `json:"tls_cert"`
-	TLSKey       string       `json:"tls_key"`
-	IntervalSec  int          `json:"interval_seconds"`
-	Services     []string     `json:"watch_services"`
-	LogFiles     []string     `json:"log_files"`
-	LogExclude   []string     `json:"log_exclude"`
-	Alerts       AlertConfig  `json:"alerts"`
-	Notify       NotifyConfig `json:"notify"`
-	Phone        PhoneConfig  `json:"phone"`
+	Listen       string         `json:"listen"`
+	PasswordHash string         `json:"password_hash"`
+	TLSCert      string         `json:"tls_cert"`
+	TLSKey       string         `json:"tls_key"`
+	IntervalSec  int            `json:"interval_seconds"`
+	Services     []string       `json:"watch_services"`
+	LogFiles     []string       `json:"log_files"`
+	LogExclude   []string       `json:"log_exclude"`
+	Alerts       AlertConfig    `json:"alerts"`
+	Notify       NotifyConfig   `json:"notify"`
+	Phone        PhoneConfig    `json:"phone"`
+	Servers      []ServerConfig `json:"servers"`
 }
 
 type AlertConfig struct {
@@ -57,8 +58,9 @@ func defaultConfig() Config {
 		LogExclude:  []string{"[UFW BLOCK]"},
 		Alerts: AlertConfig{CPUPercent: 90, MemPercent: 90, DiskPercent: 90, SustainedSec: 60,
 			BruteForceCount: 5, BruteForceWindow: 10, OnLogin: true},
-		Notify: NotifyConfig{MinLevel: "info"},
-		Phone:  PhoneConfig{Serials: []string{}},
+		Notify:  NotifyConfig{MinLevel: "info"},
+		Phone:   PhoneConfig{Serials: []string{}},
+		Servers: []ServerConfig{},
 	}
 }
 
@@ -71,6 +73,13 @@ func (c *Config) validate() error {
 	}
 	if c.Alerts.BruteForceCount < 1 || c.Alerts.BruteForceWindow < 1 {
 		return errors.New("bruteforce_attempts y bruteforce_window_minutes deben ser mayores que 0")
+	}
+	names := map[string]bool{}
+	for _, s := range c.Servers {
+		if s.Name == "" || s.URL == "" || names[s.Name] {
+			return errors.New("cada entrada de servers necesita url y un name único")
+		}
+		names[s.Name] = true
 	}
 	if levelRank(c.Notify.MinLevel) < 0 {
 		return errors.New("notify.min_level debe ser info, warning o critical")

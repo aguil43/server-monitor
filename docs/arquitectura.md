@@ -27,6 +27,7 @@ consultan la API de otro srvmon.
 | `alerts.go` | Reglas, historial y notificaciones |
 | `server.go`, `client.go` | API web y su cliente |
 | `phone.go`, `android/` | Panel del teléfono: lado servidor y app |
+| `remote.go` | Copia en vivo de otros servidores para el teléfono |
 | `web/` | Interfaz web, sin dependencias y embebida en el ejecutable |
 
 ## Datos
@@ -57,7 +58,7 @@ Android 4.4 no admite `adb reverse`, así que la app escucha y el servidor conec
 1. Cada 3 s se consulta `adb devices`.
 2. Si hay un teléfono autorizado, se instala o actualiza la app y se abre.
 3. `adb forward` enlaza un puerto local con el socket `srvmon-panel` del teléfono.
-4. La app saluda con `srvmon 1`. El servidor envía una línea JSON por intervalo y la app
+4. La app saluda con `srvmon 1`. El servidor envía una línea JSON por intervalo, con un elemento por servidor, y la app
    responde `ok`, o `bye` si se cierra con «Atrás».
 
 La app solo acepta conexiones de adb y no tiene permiso de Internet. Los textos llegan ya

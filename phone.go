@@ -347,7 +347,7 @@ func (m *phoneManager) session(ctx context.Context, serial string, updates chan<
 		if err != nil {
 			return false, err
 		}
-		greeted, bye, err := servePanel(ctx, conn, time.Duration(m.e.cfg.IntervalSec)*time.Second, m.e.panelFrame, func() {
+		greeted, bye, err := servePanel(ctx, conn, time.Duration(m.e.cfg.IntervalSec)*time.Second, m.e.panelFrames, func() {
 			select {
 			case updates <- phoneUpdate{serial: serial, ok: true, state: "mostrando métricas"}:
 			case <-ctx.Done():
@@ -395,7 +395,7 @@ func installPanel(run func(time.Duration, ...string) (string, error)) error {
 }
 
 // servePanel envía una línea JSON por intervalo y espera la confirmación de cada una.
-func servePanel(ctx context.Context, conn net.Conn, every time.Duration, frame func() panelFrame, ready func()) (greeted, bye bool, err error) {
+func servePanel(ctx context.Context, conn net.Conn, every time.Duration, frame func() panelData, ready func()) (greeted, bye bool, err error) {
 	defer conn.Close()
 	stop := context.AfterFunc(ctx, func() { conn.Close() })
 	defer stop()
@@ -459,7 +459,12 @@ type panelDisk struct {
 }
 
 // panelFrame lleva los textos ya formateados: la app solo dibuja.
+type panelData struct {
+	Servers []panelFrame `json:"servers"`
+}
+
 type panelFrame struct {
+	Online     bool        `json:"online"`
 	Host       string      `json:"host"`
 	Clock      string      `json:"clock"`
 	Uptime     string      `json:"uptime"`
@@ -486,11 +491,16 @@ type panelFrame struct {
 	Access     []panelRow  `json:"access"`
 }
 
-func (e *Engine) panelFrame() panelFrame {
-	s, _ := e.Snapshot()
-	hist, _ := e.History("15m")
-	logs, _ := e.Logs(KindAccess, 200)
-	alerts, _ := e.Alerts()
+func newPanelFrame(src interface {
+	Snapshot() (Snapshot, error)
+	History(string) ([]Point, error)
+	Logs(string, int) ([]LogEntry, error)
+	Alerts() ([]Alert, error)
+}) panelFrame {
+	s, _ := src.Snapshot()
+	hist, _ := src.History("15m")
+	logs, _ := src.Logs(KindAccess, 200)
+	alerts, _ := src.Alerts()
 	m := s.Metrics
 	f := panelFrame{Host: s.Host.Name, Clock: time.Now().Format("15:04"), Uptime: fmtUptime(m.Uptime), Slots: panelSlots,
 		CPU: fmt.Sprintf("%.0f", m.CPU), Mem: fmt.Sprintf("%.0f", m.MemPct),
@@ -532,6 +542,9 @@ func (e *Engine) panelFrame() panelFrame {
 	}
 	for i := len(logs) - 1; i >= 0 && len(f.Access) < 20; i-- {
 		a := logs[i].Access
+		if a == nil {
+			continue
+		}
 		what, c := "", ""
 		switch a.Action {
 		case ActLogin:
