@@ -109,6 +109,12 @@ func main() {
 	defer stop()
 	var err error
 	switch cmd {
+	case "server", "phone", "passwd":
+		if systemConfigHidden(o.config) {
+			fatal(errors.New("la configuración del servicio requiere permisos de administrador: repite el comando con sudo"))
+		}
+	}
+	switch cmd {
 	case "help", "-h", "--help":
 		fmt.Print(usage)
 	case "version", "--version":

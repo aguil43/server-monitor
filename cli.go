@@ -214,7 +214,7 @@ func query(ctx context.Context, cmd string, o options) error {
 			return err
 		}
 		if cmd == "alerts" {
-			if _, err := os.Stat(systemConfigPath()); o.config == "" && errors.Is(err, fs.ErrPermission) {
+			if systemConfigHidden(o.config) {
 				return errNeedAdmin
 			}
 			return localAlerts(ctx, filepath.Join(stateDir(path), "alerts.jsonl"), o)

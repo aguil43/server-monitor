@@ -119,6 +119,16 @@ func findConfig(explicit string) string {
 	return userConfigPath()
 }
 
+// systemConfigHidden indica que hay una instalación cuya configuración este
+// usuario no puede leer. Seguir con otra daría respuestas engañosas.
+func systemConfigHidden(explicit string) bool {
+	if explicit != "" {
+		return false
+	}
+	_, err := os.Stat(systemConfigPath())
+	return errors.Is(err, fs.ErrPermission)
+}
+
 // loadConfig usa valores por defecto si el archivo no existe.
 func loadConfig(path string) (Config, bool, error) {
 	c := defaultConfig()

@@ -4,12 +4,22 @@ Monitor para Ubuntu Server y Windows Server en un único ejecutable, sin depende
 métricas, accesos remotos (SSH, RDP), logs importantes y alertas, todo en tiempo real.
 Se puede consultar desde la web, desde un panel de consola (TUI) o con comandos (CLI).
 
-Documentación: [arquitectura](docs/arquitectura.md) · [API web](docs/api.md) ·
+Documentación: [comandos](docs/comandos.md) · [arquitectura](docs/arquitectura.md) · [API web](docs/api.md) ·
 [solución de problemas](docs/solucion-de-problemas.md)
 
 ## Compilar
 
-El repositorio no incluye los ejecutables. Con [Go](https://go.dev/dl) 1.27.5 o posterior:
+El repositorio no incluye los ejecutables. Necesitas [Go](https://go.dev/dl) 1.27.5 o posterior; el
+de `apt` suele ser más antiguo. Para usar el oficial sin `sudo`, en un equipo Intel o AMD:
+
+```sh
+curl -fLO https://go.dev/dl/go1.27.5.linux-amd64.tar.gz
+echo "174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91  go1.27.5.linux-amd64.tar.gz" | sha256sum -c &&
+  mkdir -p ~/go-sdk && tar xzf go1.27.5.linux-amd64.tar.gz -C ~/go-sdk
+export PATH=$HOME/go-sdk/go/bin:$PATH
+```
+
+Después, en la carpeta del proyecto:
 
 ```sh
 ./build.sh
@@ -107,6 +117,8 @@ srvmon access --failed --ip 203.0.113.7
 srvmon logs -f --errors
 sudo srvmon alerts
 ```
+
+Todas las opciones, las teclas del panel y cómo actualizar están en [comandos](docs/comandos.md).
 
 Todos aceptan `--url http://servidor:8765` para consultar otro equipo (por ejemplo, tu
 Windows desde Ubuntu). La contraseña se pide por teclado o se toma de `SRVMON_PASSWORD`.
