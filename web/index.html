@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>srvmon</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%23257de0'/%3E%3Cpath d='M2 9h3l2-5 3 8 1-3h3' fill='none' stroke='%23fff' stroke-width='1.5'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<form id="login" class="login card" hidden>
+  <h1>srvmon</h1>
+  <label for="password">Contraseña</label>
+  <input id="password" type="password" autocomplete="current-password" required>
+  <p id="login-error" class="error" role="alert"></p>
+  <button type="submit">Entrar</button>
+</form>
+
+<div id="app" hidden>
+  <header>
+    <div><h1 id="host"></h1><p id="host-info" class="muted"></p></div>
+    <div class="actions">
+      <span id="live" class="live" role="status"></span>
+      <button id="logout" type="button" class="ghost">Salir</button>
+    </div>
+  </header>
+  <div id="warnings"></div>
+  <section id="active-alerts" aria-label="Alertas activas"></section>
+
+  <nav role="tablist" id="tabs">
+    <button role="tab" data-tab="overview">Resumen</button>
+    <button role="tab" data-tab="access">Accesos</button>
+    <button role="tab" data-tab="logs">Logs</button>
+    <button role="tab" data-tab="alerts">Alertas</button>
+  </nav>
+
+  <main>
+    <section id="tab-overview" role="tabpanel">
+      <div id="tiles" class="tiles"></div>
+      <div class="row">
+        <div class="seg" id="range" role="group" aria-label="Periodo">
+          <button data-v="15m">15 min</button><button data-v="1h">1 hora</button><button data-v="24h">24 horas</button>
+        </div>
+        <button id="table-toggle" type="button" class="ghost" aria-pressed="false">Ver como tabla</button>
+      </div>
+      <div id="charts" class="grid2"></div>
+      <div id="chart-table" class="card scroll" hidden></div>
+      <div class="grid2">
+        <div class="card"><h2>Discos</h2><div id="disks"></div></div>
+        <div class="card"><h2>Sesiones abiertas</h2><div id="sessions"></div>
+          <div id="services-wrap" hidden><h2 class="gap">Servicios vigilados</h2><div id="services"></div></div>
+          <div id="phones-wrap" hidden><h2 class="gap">Panel del teléfono</h2><div id="phones"></div></div></div>
+      </div>
+      <div class="card scroll"><h2>Procesos con más CPU</h2><table id="procs"></table></div>
+    </section>
+
+    <section id="tab-access" role="tabpanel" hidden>
+      <div class="card" id="top-ips-wrap" hidden><h2>IP con más fallos (24 h)</h2><div id="top-ips"></div></div>
+      <div class="row">
+        <div class="seg" id="access-filter" role="group" aria-label="Tipo de evento">
+          <button data-v="">Todos</button><button data-v="login">Accesos</button><button data-v="failure">Fallos</button><button data-v="logout">Salidas</button><button data-v="privilege">sudo</button><button data-v="account">Cuentas</button>
+        </div>
+        <input id="access-search" type="search" placeholder="Buscar usuario o IP" aria-label="Buscar en accesos">
+      </div>
+      <div class="card scroll"><table id="access-table"></table></div>
+    </section>
+
+    <section id="tab-logs" role="tabpanel" hidden>
+      <div class="row">
+        <div class="seg" id="logs-filter" role="group" aria-label="Gravedad">
+          <button data-v="">Todos</button><button data-v="error">Solo errores</button>
+        </div>
+        <input id="logs-search" type="search" placeholder="Buscar en los logs" aria-label="Buscar en los logs">
+      </div>
+      <div class="card scroll"><table id="logs-table"></table></div>
+    </section>
+
+    <section id="tab-alerts" role="tabpanel" hidden>
+      <div class="card scroll"><table id="alerts-table"></table></div>
+    </section>
+  </main>
+</div>
+<div id="tooltip" class="tooltip" hidden></div>
+</body>
+</html>
